@@ -4,7 +4,9 @@ The broadsheet is drawn in advance by renderer.py (PIL, code-drawn art
 only) and shipped beside this file as entry.png. This program is the
 entrypoint the harness runs: standard library only, no network, it just
 copies entry.png to the output directory so both runs write identical
-bytes. Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in
+bytes. Exits non-zero if entry.png is missing or fails the gate limits
+(size, PNG magic, dimensions), so a bad output can never pass as success.
+Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in
 for /output:
 
     mkdir -p out && MAKEFUN_OUTPUT_DIR=out python3 main.py
@@ -41,15 +43,20 @@ def check_png(path):
 
 def main():
     src = os.path.join(HERE, "entry.png")
+    if not os.path.isfile(src):
+        print(f"missing: {src} not found", file=sys.stderr)
+        return 1
     out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
     os.makedirs(out_dir, exist_ok=True)
     dst = os.path.join(out_dir, "entry.png")
     shutil.copyfile(src, dst)
     size = os.path.getsize(dst)
     print(f"wrote {dst} ({size} bytes)")
-    for problem in check_png(dst):
+    problems = check_png(dst)
+    for problem in problems:
         print(problem, file=sys.stderr)
-    return 0
+    # A gate failure must fail the run, not exit 0 with a bad image.
+    return 1 if problems else 0
 
 
 if __name__ == "__main__":
